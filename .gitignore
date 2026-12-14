@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+
+# Downloaded Yahoo Finance data is not redistributed. It is rebuilt on first run.
+data/*.csv
