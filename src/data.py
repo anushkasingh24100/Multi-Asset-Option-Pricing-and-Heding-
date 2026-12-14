@@ -9,6 +9,7 @@ from src import config
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PRICES_FILE = DATA_DIR / "prices.csv"
 DIVIDENDS_FILE = DATA_DIR / "dividends.csv"
+CHAIN_FILE = DATA_DIR / "aapl_options.csv"
 
 
 def download_data():
@@ -76,6 +77,62 @@ def load_data(refresh=False):
     prices.to_csv(PRICES_FILE)
     dividends.to_csv(DIVIDENDS_FILE)
     return prices, dividends, "Yahoo Finance (fresh download)"
+
+
+# ---- AAPL option chain ---------------------------------------------------
+
+def download_chain():
+    """AAPL calls and puts for the listed expiry closest to 3 months away.
+
+    Yahoo shows zero bids when the US market is closed, so run this during US hours:
+    8:00 pm to 2:30 am IST in winter, 7:00 pm to 1:30 am IST in summer.
+    """
+    import yfinance as yf
+
+    now = pd.Timestamp.now(tz="America/New_York")
+    ticker = yf.Ticker(config.TICKERS["AAPL"])
+    target = now.tz_localize(None) + pd.Timedelta(days=config.CHAIN_TARGET_DAYS)
+    expiry = min(ticker.options, key=lambda day: abs(pd.Timestamp(day) - target))
+    quotes = ticker.option_chain(expiry)
+
+    chain = pd.concat([quotes.calls.assign(option="call"), quotes.puts.assign(option="put")])
+    if (chain["bid"] > 0).mean() < 0.5:
+        raise ValueError("most bids are zero: the US market is probably closed")
+
+    chain = chain[["option", "strike", "bid", "ask", "volume", "openInterest"]].copy()
+    chain["expiry"] = expiry
+    chain["spot"] = quotes.underlying["regularMarketPrice"]   # share price at the same moment
+    chain["quote_time"] = now.strftime("%Y-%m-%d %H:%M")      # New York time
+    return chain.reset_index(drop=True)
+
+
+def sample_chain():
+    """SYNTHETIC option quotes with a made-up smile. Used only if the download fails."""
+    from src.binomial import binomial_price
+
+    S, T, rows = 300.0, config.CHAIN_TARGET_DAYS / 365, []
+    for K in np.arange(220, 385, 10.0):
+        vol = 0.27 - 0.35 * np.log(K / S) + 0.6 * np.log(K / S) ** 2
+        for option in ["call", "put"]:
+            mid = binomial_price(S, K, T, 0.042, vol, 0.0033, option, american=True, steps=200)
+            rows.append({"option": option, "strike": K, "bid": mid * 0.98, "ask": mid * 1.02,
+                         "volume": 100, "openInterest": 1000})
+    chain = pd.DataFrame(rows)
+    chain["expiry"], chain["spot"], chain["quote_time"] = "2027-04-02", S, "2027-01-01 12:00"
+    return chain
+
+
+def load_chain(refresh=False):
+    """Return (chain, source). Works like load_data: saved copy first, then download."""
+    if CHAIN_FILE.exists() and not refresh:
+        return pd.read_csv(CHAIN_FILE), "Yahoo Finance (saved copy)"
+    try:
+        chain = download_chain()
+    except Exception as error:
+        print(f"WARNING: option chain download failed ({error}). Using SYNTHETIC sample quotes.")
+        return sample_chain(), "SYNTHETIC SAMPLE DATA"
+    chain.to_csv(CHAIN_FILE, index=False)
+    return chain, "Yahoo Finance (fresh download)"
 
 
 # ---- Turning raw data into model inputs ----------------------------------

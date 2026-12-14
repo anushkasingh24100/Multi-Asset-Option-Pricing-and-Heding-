@@ -33,6 +33,10 @@ TRADING_DAYS = 252     # used to annualise daily volatility (and as the 1-year w
 # Each one adds two large fake returns. Over 5 days they mostly cancel out.
 VOL_RETURN_DAYS = {"AAPL": 1, "SPY": 1, "USDINR": 5, "CRUDE": 1}
 
+# ---- AAPL option chain ---------------------------------------------------
+CHAIN_TARGET_DAYS = 91     # pick the listed expiry closest to 3 months
+CHAIN_MAX_SPREAD = 0.25    # ignore quotes where (ask - bid) / mid is above 25%
+
 # ---- Numerical settings --------------------------------------------------
 TREE_STEPS = 500
 MC_PATHS = 200_000
