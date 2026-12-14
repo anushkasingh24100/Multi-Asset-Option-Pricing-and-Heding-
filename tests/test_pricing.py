@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from src.binomial import binomial_price
+from src.binomial import binomial_price, early_exercise_premium
 from src.black76 import black76_price, cap_price, caplet_price
 from src.bsm import bsm_price, garman_kohlhagen
 from src.data import usd_short_rate
@@ -83,3 +83,27 @@ def test_cap_is_worth_more_with_a_lower_strike():
 
 def test_true_tbill_return_is_above_its_discount_rate():
     assert usd_short_rate(4.245) > 0.04245
+
+
+# ---- Early exercise ----------------------------------------------------------
+
+def test_no_premium_for_call_without_dividends():
+    for K in [60, 100, 140]:
+        assert early_exercise_premium(100, K, 1, 0.05, 0.25, q=0.0, option="call") == pytest.approx(0, abs=1e-9)
+
+
+def test_put_has_a_premium_only_if_interest_rates_are_positive():
+    assert early_exercise_premium(100, 100, 1, 0.05, 0.25, option="put") > 0.1
+    assert early_exercise_premium(100, 100, 1, 0.00, 0.25, option="put") == pytest.approx(0, abs=1e-9)
+
+
+def test_futures_call_and_put_both_have_a_premium():
+    call = early_exercise_premium(80, 80, 1, 0.05, 0.40, q=0.05, option="call")
+    put = early_exercise_premium(80, 80, 1, 0.05, 0.40, q=0.05, option="put")
+    assert call > 0.01
+    assert call == pytest.approx(put, rel=0.01)   # at the money, they are mirror images
+
+
+def test_american_put_is_never_below_its_exercise_value():
+    for S in [50, 70, 90, 110]:
+        assert binomial_price(S, 100, 1, 0.05, 0.25, option="put", american=True) >= max(100 - S, 0)

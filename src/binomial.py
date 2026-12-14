@@ -39,3 +39,14 @@ def binomial_price(S, K, T, r, sigma, q=0.0, option="call", american=False, step
             values = np.maximum(values, exercise)
 
     return float(values[0])
+
+
+def early_exercise_premium(S, K, T, r, sigma, q=0.0, option="call", steps=500):
+    """American minus European: what the right to exercise early is worth.
+
+    Both prices come from the SAME tree, so most of the tree's own error cancels.
+    Using the closed form for the European price would mix that error into a small number.
+    """
+    american = binomial_price(S, K, T, r, sigma, q, option, american=True, steps=steps)
+    european = binomial_price(S, K, T, r, sigma, q, option, american=False, steps=steps)
+    return american - european

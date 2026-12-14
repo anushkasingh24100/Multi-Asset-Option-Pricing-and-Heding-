@@ -15,5 +15,5 @@ def set_style():
         "axes.edgecolor": "#c2c2c2", "axes.labelcolor": GREY, "text.color": INK,
         "xtick.color": GREY, "ytick.color": GREY,
         "axes.grid": True, "grid.color": "#e7e7e7", "grid.linewidth": 0.8,
-        "axes.axisbelow": True, "lines.linewidth": 2, "legend.frameon": False,
+        "axes.axisbelow": True, "lines.linewidth": 2, "legend.frameon": True, "legend.framealpha": 1, "legend.edgecolor": "white",
     })
