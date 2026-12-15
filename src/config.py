@@ -33,9 +33,24 @@ TRADING_DAYS = 252     # used to annualise daily volatility (and as the 1-year w
 # Each one adds two large fake returns. Over 5 days they mostly cancel out.
 VOL_RETURN_DAYS = {"AAPL": 1, "SPY": 1, "USDINR": 5, "CRUDE": 1}
 
-# ---- AAPL option chain ---------------------------------------------------
+# ---- Option chains (AAPL and SPY) ----------------------------------------
 CHAIN_TARGET_DAYS = 91     # pick the listed expiry closest to 3 months
 CHAIN_MAX_SPREAD = 0.25    # ignore quotes where (ask - bid) / mid is above 25%
+
+# ---- Hedging -------------------------------------------------------------
+# Strikes as a fraction of today's price.
+STOCK_PUT_STRIKE = 0.95    # the investor bears the first 5% fall, like an insurance excess
+FX_PUT_STRIKE = 1.00       # protects against any fall in the dollar
+
+# ---- Options book for Value at Risk --------------------------------------
+# (asset, option, quantity). Positive = bought, negative = sold. All at the money.
+BOOK = [
+    ("AAPL", "put", -100),         # 1 contract sold
+    ("SPY", "call", -100),         # 1 contract sold
+    ("USDINR", "put", 50_000),     # USD 50,000 bought
+    ("CRUDE", "call", 100),        # 100 barrels bought (the size of 1 micro contract)
+]
+VAR_LEVEL = 0.99
 
 # ---- Numerical settings --------------------------------------------------
 TREE_STEPS = 500

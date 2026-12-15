@@ -1,6 +1,9 @@
 """Implied volatility: the sigma that makes the model price equal the market price."""
 import numpy as np
+import pandas as pd
+from scipy.optimize import brentq
 
+from src import config
 from src.binomial import binomial_price
 from src.bsm import bsm_price
 
@@ -31,3 +34,32 @@ def implied_vol(market_price, S, K, T, r, q=0.0, option="call", american=False, 
         else:
             high = middle
     return (low + high) / 2
+
+
+def smile_from_chain(chain, r, dividend):
+    """Return (spot, smile) from a chain of American option quotes, as in notebook 3.
+
+    spot:  the share price at which the at-the-money call and put agree (put-call parity)
+    smile: implied volatility of out-of-the-money options, indexed by strike / spot
+    """
+    chain = chain.assign(mid=(chain["bid"] + chain["ask"]) / 2)
+    spread = (chain["ask"] - chain["bid"]) / chain["mid"]
+    chain = chain[(chain["bid"] > 0) & (spread <= config.CHAIN_MAX_SPREAD)]
+    quoted_spot = chain["spot"].iloc[0]
+    expiry, quote_day = np.datetime64(chain["expiry"].iloc[0]), np.datetime64(chain["quote_time"].iloc[0][:10])
+    T = (expiry - quote_day) / np.timedelta64(365, "D")
+
+    def iv(quote, S):
+        return implied_vol(quote.mid, S, quote.strike, T, r, dividend / S, quote.option, american=True)
+
+    calls = chain[chain["option"] == "call"].set_index("strike", drop=False)
+    puts = chain[chain["option"] == "put"].set_index("strike", drop=False)
+    atm = min(set(calls.index) & set(puts.index), key=lambda K: abs(K - quoted_spot))
+    spot = brentq(lambda S: iv(calls.loc[atm], S) - iv(puts.loc[atm], S),
+                  quoted_spot * 0.98, quoted_spot * 1.02, xtol=0.001)
+
+    is_otm = np.where(chain["option"] == "put", chain["strike"] < spot, chain["strike"] >= spot)
+    near = (chain["strike"] / spot - 1).abs() < 0.30
+    otm = chain[is_otm & near].sort_values("strike")
+    vols = [iv(quote, spot) for quote in otm.itertuples()]
+    return spot, pd.Series(vols, index=otm["strike"] / spot).dropna()

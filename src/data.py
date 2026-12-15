@@ -9,7 +9,6 @@ from src import config
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 PRICES_FILE = DATA_DIR / "prices.csv"
 DIVIDENDS_FILE = DATA_DIR / "dividends.csv"
-CHAIN_FILE = DATA_DIR / "aapl_options.csv"
 
 
 def download_data():
@@ -79,10 +78,10 @@ def load_data(refresh=False):
     return prices, dividends, "Yahoo Finance (fresh download)"
 
 
-# ---- AAPL option chain ---------------------------------------------------
+# ---- Option chains (AAPL and SPY) ---------------------------------------------------
 
-def download_chain():
-    """AAPL calls and puts for the listed expiry closest to 3 months away.
+def download_chain(name):
+    """Calls and puts for the listed expiry closest to 3 months away.
 
     Yahoo shows zero bids when the US market is closed, so run this during US hours:
     8:00 pm to 2:30 am IST in winter, 7:00 pm to 1:30 am IST in summer.
@@ -90,7 +89,7 @@ def download_chain():
     import yfinance as yf
 
     now = pd.Timestamp.now(tz="America/New_York")
-    ticker = yf.Ticker(config.TICKERS["AAPL"])
+    ticker = yf.Ticker(config.TICKERS[name])
     target = now.tz_localize(None) + pd.Timedelta(days=config.CHAIN_TARGET_DAYS)
     expiry = min(ticker.options, key=lambda day: abs(pd.Timestamp(day) - target))
     quotes = ticker.option_chain(expiry)
@@ -122,17 +121,30 @@ def sample_chain():
     return chain
 
 
-def load_chain(refresh=False):
+def load_chain(name="AAPL", refresh=False):
     """Return (chain, source). Works like load_data: saved copy first, then download."""
-    if CHAIN_FILE.exists() and not refresh:
-        return pd.read_csv(CHAIN_FILE), "Yahoo Finance (saved copy)"
+    chain_file = DATA_DIR / f"{name.lower()}_options.csv"
+    if chain_file.exists() and not refresh:
+        return pd.read_csv(chain_file), "Yahoo Finance (saved copy)"
     try:
-        chain = download_chain()
+        chain = download_chain(name)
     except Exception as error:
         print(f"WARNING: option chain download failed ({error}). Using SYNTHETIC sample quotes.")
         return sample_chain(), "SYNTHETIC SAMPLE DATA"
-    chain.to_csv(CHAIN_FILE, index=False)
+    chain.to_csv(chain_file, index=False)
     return chain, "Yahoo Finance (fresh download)"
+
+
+def fix_one_day_spikes(series, jump=0.015, back=0.005):
+    """Replace a bad price that reverses the next day with the average of its neighbours.
+
+    A price counts as bad only if it is more than 1.5% away from its neighbours while
+    those two neighbours are within 0.5% of each other. Real moves that last are kept.
+    """
+    before, after = series.shift(1), series.shift(-1)
+    neighbours = (before + after) / 2
+    bad = ((series / neighbours - 1).abs() > jump) & ((after / before - 1).abs() < back)
+    return series.where(~bad, neighbours)
 
 
 # ---- Turning raw data into model inputs ----------------------------------
