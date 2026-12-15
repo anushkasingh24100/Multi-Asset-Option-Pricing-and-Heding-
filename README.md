@@ -1,5 +1,7 @@
 # Multi-Asset Option Pricing & Hedging: an Indian Investor in US Stocks
 
+![Multi-Asset Option Pricing & Hedging](charts/social_preview.png)
+
 An Indian investor holds **100 AAPL and 100 SPY shares** (about $104,400, or ₹96.8 lakh). Two things can hurt them:
 
 1. **US shares fall.**
@@ -106,6 +108,7 @@ notebooks/
   04_hedging_and_var.ipynb
 tests/            56 pytest checks
 charts/           every chart in this README
+reports/carousel/ LinkedIn carousel and preview image, rebuilt from the data by build_carousel.py
 ```
 
 The tests check, among other things:
